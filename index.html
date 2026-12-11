@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="tr">
 <head>
@@ -529,7 +530,7 @@ const I18N = {
     lbTitle:"ONLINE SIRALAMA", lbNameQ:"Oyuncu adın ne?", lbName:"ör: PixelKaptan",
     lbSave:"KAYDET", lbScore:"Rekor", lbRank:"Sıran", lbStars:"Yıldız",
     lbOffline:"Online sıralama henüz bağlı değil (Firebase adresi eklenmemiş).",
-    lbNoScore:"Henüz rekorun yok. Sonsuz modda oyna!",
+    lbNoScore:"Henüz sıralamaya girecek puanın yok. Kampanya oyna, yıldız topla!",
     lbLoading:"Yükleniyor…", lbErr:"Skor tablosuna ulaşılamadı!",
   },
   en: {
@@ -554,7 +555,7 @@ const I18N = {
     lbTitle:"ONLINE RANKING", lbNameQ:"What's your player name?", lbName:"e.g. PixelCaptain",
     lbSave:"SAVE", lbScore:"Best", lbRank:"Your rank", lbStars:"Stars",
     lbOffline:"Online ranking is not connected yet (no Firebase URL).",
-    lbNoScore:"No score yet. Play Endless mode!",
+    lbNoScore:"No score yet. Play the campaign and collect stars!",
     lbLoading:"Loading…", lbErr:"Could not reach the leaderboard!",
   }
 };
@@ -564,7 +565,7 @@ const SKEY='pixelmatch_v2';
 /* Online sıralama için Firebase Realtime Database adresin (SONUNDA / YOK).
    Boş bırakılırsa oyun offline çalışır, sıralama sadece kendi rekorunu gösterir.
    Örnek: let FB_URL='https://SENIN-PROJE-default-rtdb.firebaseio.com'; */
-let FB_URL='https://pixel-match-scores-default-rtdb.europe-west1.firebasedatabase.app/';
+let FB_URL='';
 function loadSave(){
   try{ const s=JSON.parse(localStorage.getItem(SKEY)); if(s&&s.stars) return Object.assign({name:'',pid:''}, s); }catch(e){}
   try{
@@ -581,13 +582,14 @@ function t(k){ return I18N[save.lang][k] || I18N.en[k] || k; }
 function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmt(n){ return (''+n).replace(/\B(?=(\d{3})+(?!\d))/g,'.'); }
 function lbStars(){ let n=0; for(const k in save.stars) n+=save.stars[k]; return n; }
+function lbBase(){ return FB_URL.replace(/\/+$/,''); }
 function lbPush(){
   if (!FB_URL||!save.name) return;
   if (!save.pid) save.pid=Math.random().toString(36).slice(2,10);
   if (!save.best && !lbStars()) return;
   persist();
   try{
-    fetch(FB_URL+'/scores/'+save.pid+'.json', {
+    fetch(lbBase()+'/scores/'+save.pid+'.json', {
       method:'PUT', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({name:save.name, score:save.best||0, stars:lbStars(), ts:Date.now()})
     }).catch(()=>{});
@@ -626,24 +628,26 @@ async function lbShow(){
   }
   modal('<h3 style="color:#ffd32a">🏆 '+t('lbTitle')+'</h3><p>'+t('lbLoading')+'</p>');
   try{
-    const res=await fetch(FB_URL+'/scores.json?orderBy="score"&limitToLast=50');
+    const res=await fetch(lbBase()+'/scores.json');
     const data=await res.json();
-    let rows=Object.values(data||{}).filter(x=>x&&typeof x.score==='number');
-    rows.sort((a,b)=>b.score-a.score||(b.stars||0)-(a.stars||0));
+    const entries=Object.entries(data||{}).filter(([k,x])=>x&&x.name);
+    const rows=entries.map(([k,x])=>({pid:k, name:String(x.name), score:x.score||0, stars:x.stars||0}));
+    /* ranking: campaign stars first, endless best breaks ties */
+    rows.sort((a,b)=>(b.stars-a.stars)||(b.score-a.score));
+    const myStars=lbStars(), myBest=save.best||0;
     let myRank=0;
-    if (save.best>0){
-      const res2=await fetch(FB_URL+'/scores.json?orderBy="score"&startAt='+(save.best+1));
-      const above=Object.keys(await res2.json()||{}).length;
-      myRank=above+1;
+    if (myStars>0||myBest>0){
+      myRank=1+rows.filter(x=>x.stars>myStars||(x.stars===myStars&&x.score>myBest)).length;
     }
     let html='<h3 style="color:#ffd32a">🏆 '+t('lbTitle')+'</h3><div class="lbList">';
     rows.forEach((x,i)=>{
-      const me=x.name===save.name&&x.score===(save.best||0);
-      html+='<div class="lbRow'+(me?' me':'')+'"><span>#'+(i+1)+'</span><b>'+esc(x.name)+'</b><span>'+fmt(x.score)+'</span></div>';
+      const me=x.pid===save.pid;
+      html+='<div class="lbRow'+(me?' me':'')+'"><span>#'+(i+1)+'</span><b>'+esc(x.name)+'</b>'+
+        '<span>★'+x.stars+' · '+fmt(x.score)+'</span></div>';
     });
     html+='</div>';
     if (!rows.length) html+='<p>'+t('lbNoScore')+'</p>';
-    html+= myRank? '<p>'+t('lbRank')+': <b style="color:#ffd32a">#'+myRank+'</b></p>'
+    html+= myRank? '<p>'+t('lbRank')+': <b style="color:#ffd32a">#'+myRank+'</b> ('+t('lbStars')+': ★'+myStars+')</p>'
                 : '<p>'+t('lbNoScore')+'</p>';
     html+='<div class="row"><button class="pxbtn" id="mOk">'+t('ok')+'</button></div>';
     modal(html);
