@@ -564,7 +564,7 @@ const SKEY='pixelmatch_v2';
 /* Online sıralama için Firebase Realtime Database adresin (SONUNDA / YOK).
    Boş bırakılırsa oyun offline çalışır, sıralama sadece kendi rekorunu gösterir.
    Örnek: let FB_URL='https://SENIN-PROJE-default-rtdb.firebaseio.com'; */
-let FB_URL='';
+let FB_URL='https://pixel-match-scores-default-rtdb.europe-west1.firebasedatabase.app/';
 function loadSave(){
   try{ const s=JSON.parse(localStorage.getItem(SKEY)); if(s&&s.stars) return Object.assign({name:'',pid:''}, s); }catch(e){}
   try{
